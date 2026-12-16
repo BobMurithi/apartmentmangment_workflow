@@ -1,0 +1,11 @@
+Unit ID,Unit Type,Monthly Rent (KES),Deposit Held (KES),Tenant Name,Phone,Email,Lease Start,Lease End,Days Remaining,Lease Status,Occupancy Status,Notes,Monthly Water Bill (KES)
+A101,1 Bedroom,"KSh 28,000","KSh 28,000",Wanjiku Kamau,+254 712 345 678,wanjiku.k@email.com,2026-03-01,2027-02-28,74,Active,Occupied,"Quiet tenant, pays on time","KSh 1,200"
+A102,2 Bedroom,"KSh 42,000","KSh 42,000",Brian Ochieng,+254 723 456 789,b.ochieng@email.com,2026-02-01,2027-01-31,46,Expiring Soon,Occupied,Renewal reminder sent,"KSh 1,800"
+A103,Studio,"KSh 18,000","KSh 18,000",Amina Hassan,+254 734 567 890,amina.h@email.com,2026-06-01,2027-05-31,166,Active,Occupied,Prefers M-Pesa,KSh 800
+B201,2 Bedroom,"KSh 45,000","KSh 45,000",David Mwangi,+254 745 678 901,d.mwangi@email.com,2026-01-15,2027-01-14,29,Expiring Soon,Notice Given,Moving out end of lease,"KSh 1,500"
+B202,1 Bedroom,"KSh 30,000","KSh 30,000",Faith Mutua,+254 756 789 012,faith.m@email.com,2026-08-01,2027-07-31,227,Active,Occupied,Has 1 parking slot,"KSh 1,100"
+B203,3 Bedroom,"KSh 65,000","KSh 65,000",Peter Kiprop,+254 767 890 123,p.kiprop@email.com,2025-12-01,2026-11-30,-16,Expired,Occupied,Holdover - follow up on renewal,"KSh 2,500"
+C301,2 Bedroom,"KSh 45,000",KSh 0,,,,,,,Vacant,Vacant,"Freshly painted, ready for viewing",KSh 0
+C302,1 Bedroom,"KSh 30,000","KSh 30,000",Grace Njeri,+254 778 901 234,grace.n@email.com,2026-04-01,2027-03-31,105,Active,Occupied,2-year option available,"KSh 1,200"
+C303,Studio,"KSh 19,500","KSh 19,500",Kevin Otieno,+254 789 012 345,k.otieno@email.com,2026-01-01,2026-12-31,15,Expiring Soon,Occupied,Confirming 1-year extension,KSh 900
+D401,3 Bedroom Penthouse,"KSh 75,000","KSh 75,000",Zainab Ali,+254 790 123 456,zainab.a@email.com,2026-09-01,2027-08-31,258,Active,Occupied,Corporate lease,"KSh 3,200"
