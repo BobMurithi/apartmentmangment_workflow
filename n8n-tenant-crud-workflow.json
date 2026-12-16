@@ -1,0 +1,219 @@
+{
+  "name": "Apartment Tenants - GitHub CSV CRUD",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "tenant-rows",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "0a9ca38b-a747-4655-a098-0206ef223668",
+      "name": "Tenant CRUD Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        240,
+        300
+      ],
+      "webhookId": "a9b08e1f-b4f3-4669-87c7-836bcab5b78f"
+    },
+    {
+      "parameters": {
+        "url": "https://api.github.com/repos/BobMurithi/apartmentmangment_workflow/contents/Tenants%20%26%20Leases.csv?ref=main",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "69dce651-8fee-45d7-acb8-8ee713ea0be4",
+      "name": "Read GitHub CSV",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        460,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const request = $('Tenant CRUD Webhook').first().json;\nconst payload = request.body ?? {};\nconst query = request.query ?? {};\nconst action = String(payload.action ?? query.action ?? '').toLowerCase();\nconst unitId = String(payload.unitId ?? payload['Unit ID'] ?? query.unitId ?? '').trim();\nconst content = $input.first().json.content;\nconst sha = $input.first().json.sha;\n\nif (!content || !sha) throw new Error('GitHub did not return the CSV content and file SHA.');\n\nfunction parseCsv(text) {\n  const rows = [];\n  let row = [];\n  let cell = '';\n  let quoted = false;\n  for (let i = 0; i < text.length; i++) {\n    const char = text[i];\n    if (quoted) {\n      if (char === '\"' && text[i + 1] === '\"') {\n        cell += '\"';\n        i++;\n      } else if (char === '\"') {\n        quoted = false;\n      } else {\n        cell += char;\n      }\n    } else if (char === '\"') {\n      quoted = true;\n    } else if (char === ',') {\n      row.push(cell);\n      cell = '';\n    } else if (char === '\\n') {\n      row.push(cell.replace(/\\r$/, ''));\n      if (row.some(value => value !== '')) rows.push(row);\n      row = [];\n      cell = '';\n    } else {\n      cell += char;\n    }\n  }\n  if (quoted) throw new Error('The CSV contains an unclosed quoted field.');\n  row.push(cell.replace(/\\r$/, ''));\n  if (row.some(value => value !== '')) rows.push(row);\n  if (rows.length === 0) throw new Error('The CSV is empty.');\n  const headers = rows.shift();\n  if (!headers.includes('Unit ID')) throw new Error('The CSV must include a Unit ID column.');\n  const records = rows.map(values => Object.fromEntries(headers.map((header, index) => [header, values[index] ?? ''])));\n  return { headers, records };\n}\n\nfunction encodeCsv(headers, records) {\n  const quote = value => {\n    const text = String(value ?? '');\n    return /[\",\\r\\n]/.test(text) ? `\"${text.replace(/\"/g, '\"\"')}\"` : text;\n  };\n  return [headers, ...records.map(record => headers.map(header => record[header] ?? ''))]\n    .map(values => values.map(quote).join(','))\n    .join('\\r\\n') + '\\r\\n';\n}\n\nconst { headers, records } = parseCsv(Buffer.from(content, 'base64').toString('utf8'));\nlet response;\nlet shouldWrite = false;\n\nif (action === 'get') {\n  const matches = unitId ? records.filter(record => record['Unit ID'] === unitId) : records;\n  if (unitId && matches.length === 0) throw new Error(`No tenant row found for Unit ID ${unitId}.`);\n  response = unitId ? { ok: true, row: matches[0] } : { ok: true, rows: matches, count: matches.length };\n} else if (action === 'add') {\n  const input = payload.row ?? payload.fields;\n  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Provide a row object in the row field.');\n          const newRow = Object.fromEntries(headers.map(header => [header, header === 'Unit ID' ? (input[header] ?? input.unitId ?? unitId) : (input[header] ?? '')]));\n  if (!String(newRow['Unit ID']).trim()) throw new Error('Unit ID is required.');\n  const unknownFields = Object.keys(input).filter(key => key !== 'unitId' && !headers.includes(key));\n  if (unknownFields.length) throw new Error(`Unknown CSV columns: ${unknownFields.join(', ')}.`);\n  if (records.some(record => record['Unit ID'] === newRow['Unit ID'])) throw new Error(`Unit ID ${newRow['Unit ID']} already exists.`);\n  records.push(newRow);\n  response = { ok: true, action, row: newRow };\n  shouldWrite = true;\n} else if (action === 'edit') {\n  if (!unitId) throw new Error('unitId is required for edit.');\n  const changes = payload.row ?? payload.fields;\n  if (!changes || typeof changes !== 'object' || Array.isArray(changes)) throw new Error('Provide fields to change in the row or fields object.');\n  if (Object.hasOwn(changes, 'Unit ID') || Object.hasOwn(changes, 'unitId')) throw new Error('Unit ID cannot be changed.');\n  const unknownFields = Object.keys(changes).filter(key => !headers.includes(key));\n  if (unknownFields.length) throw new Error(`Unknown CSV columns: ${unknownFields.join(', ')}.`);\n  const index = records.findIndex(record => record['Unit ID'] === unitId);\n  if (index < 0) throw new Error(`No tenant row found for Unit ID ${unitId}.`);\n  for (const [key, value] of Object.entries(changes)) records[index][key] = value ?? '';\n  response = { ok: true, action, row: records[index] };\n  shouldWrite = true;\n} else if (action === 'delete') {\n  if (!unitId) throw new Error('unitId is required for delete.');\n  const index = records.findIndex(record => record['Unit ID'] === unitId);\n  if (index < 0) throw new Error(`No tenant row found for Unit ID ${unitId}.`);\n  const [deleted] = records.splice(index, 1);\n  response = { ok: true, action, row: deleted };\n  shouldWrite = true;\n} else {\n  throw new Error('action must be one of: get, add, edit, delete.');\n}\n\nreturn [{ json: { shouldWrite, response, sha, encodedContent: shouldWrite ? Buffer.from(encodeCsv(headers, records), 'utf8').toString('base64') : undefined } }];"
+      },
+      "id": "d702ee75-6345-4c45-9c46-fc4c0af9686b",
+      "name": "Process Tenant Operation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        700,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "d9ad98b4-45f2-4c75-ac21-fcba951ba416",
+              "leftValue": "={{ $json.shouldWrite }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b82074b8-a5f0-477e-a38c-65afe3bc2280",
+      "name": "Is Write Operation",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        920,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "https://api.github.com/repos/BobMurithi/apartmentmangment_workflow/contents/Tenants%20%26%20Leases.csv",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ message: 'Update tenant CSV via n8n (' + $('Tenant CRUD Webhook').first().json.body.action + ')', content: $json.encodedContent, sha: $json.sha, branch: 'main' }) }}",
+        "options": {}
+      },
+      "id": "799073f5-e7b4-4265-8508-ae0c530cb68d",
+      "name": "Write GitHub CSV",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1160,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($('Process Tenant Operation').first().json.response) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "f57e7195-f320-4509-a60a-f6f8c13ae8f1",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1400,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Tenant CRUD Webhook": {
+      "main": [
+        [
+          {
+            "node": "Read GitHub CSV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read GitHub CSV": {
+      "main": [
+        [
+          {
+            "node": "Process Tenant Operation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process Tenant Operation": {
+      "main": [
+        [
+          {
+            "node": "Is Write Operation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Write Operation": {
+      "main": [
+        [
+          {
+            "node": "Write GitHub CSV",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write GitHub CSV": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "b643d602-787f-42ca-9bb4-95a63c6a9c92",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
